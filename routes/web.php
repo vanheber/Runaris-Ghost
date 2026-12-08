@@ -106,7 +106,8 @@ Route::prefix('install')->group(function () {
 });
 
 // Initial Setup & Onboarding (post-install, handled by EnsureAppIsSetup)
-Route::get('/dev/reset', [\App\Http\Controllers\SetupController::class, 'factoryReset'])->name('dev.reset');
+// POST (com CSRF): por GET um simples link apagava o banco em APP_ENV=local.
+Route::post('/dev/reset', [\App\Http\Controllers\SetupController::class, 'factoryReset'])->name('dev.reset');
 Route::prefix('setup')->group(function () {
     Route::get('/', [\App\Http\Controllers\SetupController::class, 'index'])->name('setup');
     Route::post('/locale', [\App\Http\Controllers\SetupController::class, 'setLocale']);

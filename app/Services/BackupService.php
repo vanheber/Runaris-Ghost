@@ -17,9 +17,10 @@ class BackupService
             $backupName = 'Runaris_Backup_' . date('Y_m_d_His') . '.zip';
             $backupPath = storage_path('app/backups/' . $backupName);
             
-            if (!Storage::exists('backups')) {
-                Storage::makeDirectory('backups');
-            }
+            // Caminho absoluto, não Storage: o disco local do Laravel 12 tem raiz em
+            // storage/app/private, então Storage::makeDirectory('backups') criava a
+            // pasta no lugar errado e o zip abaixo falhava em instalação nova.
+            \Illuminate\Support\Facades\File::ensureDirectoryExists(dirname($backupPath));
 
             $zip = new \ZipArchive();
             if ($zip->open($backupPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) === TRUE) {
@@ -30,7 +31,9 @@ class BackupService
                 }
 
                 // Add Projects Files
-                $projectsPath = storage_path('app/projects');
+                // Os projetos vivem em storage/app/private/projects (disco local do
+                // Laravel 12); app/projects deixava os manuscritos fora do backup.
+                $projectsPath = storage_path('app/private/projects');
                 if (is_dir($projectsPath)) {
                     $files = new \RecursiveIteratorIterator(
                         new \RecursiveDirectoryIterator($projectsPath),
@@ -39,7 +42,19 @@ class BackupService
 
                     foreach ($files as $name => $file) {
                         if (!$file->isDir()) {
-                            $filePath = $file->getRealPath();
+                            // getPathname(), não getRealPath(): em DEV projects é symlink
+                            // para o Runaris-Vault e o caminho real quebraria o substr.
+                            $filePath = $file->getPathname();
+
+                            // Mesmo filtro do ProjectBackupService: snapshots e exports são
+                            // derivados (e grandes), e o .git do versionamento já tem remoto.
+                            $sep = DIRECTORY_SEPARATOR;
+                            if (str_contains($filePath, "{$sep}snapshots{$sep}") ||
+                                str_contains($filePath, "{$sep}exports{$sep}") ||
+                                str_contains($filePath, "{$sep}.git{$sep}")) {
+                                continue;
+                            }
+
                             $relativePath = 'projects/' . substr($filePath, strlen($projectsPath) + 1);
                             $zip->addFile($filePath, $relativePath);
                         }
@@ -79,7 +94,7 @@ class BackupService
 
                 // Restore Projects
                 if (is_dir(storage_path('app/temp_restore/projects'))) {
-                    \Illuminate\Support\Facades\File::copyDirectory(storage_path('app/temp_restore/projects'), storage_path('app/projects'));
+                    \Illuminate\Support\Facades\File::copyDirectory(storage_path('app/temp_restore/projects'), storage_path('app/private/projects'));
                 }
 
                 \Illuminate\Support\Facades\File::deleteDirectory(storage_path('app/temp_restore'));

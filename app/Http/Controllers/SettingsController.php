@@ -163,12 +163,28 @@ class SettingsController extends Controller
      */
     public function showResetProgress(Request $request)
     {
+        // A rota fica fora do EnsureAppIsSetup (o banco some no meio do reset),
+        // então o login é conferido aqui.
+        abort_unless(auth()->check(), 403);
+
         // Require password confirmation if user has one
         if (\App\Models\SystemSetting::getSetting('use_local_password', 'true') === 'true') {
             $request->validate(['password' => 'required|current_password']);
         }
 
+        // Autorização de uso único para os passos: sem ela nenhum passo apaga nada.
+        // ponytail: vale enquanto a sessão existir; o stepFinalize a invalida.
+        $request->session()->put('factory_reset_authorized', true);
+
         return view('settings.reset_progress');
+    }
+
+    /**
+     * Passos do factory reset só rodam depois da tela com senha (showResetProgress).
+     */
+    protected function ensureResetAuthorized(): void
+    {
+        abort_unless(request()->session()->get('factory_reset_authorized') === true, 403);
     }
 
     /**
@@ -176,6 +192,8 @@ class SettingsController extends Controller
      */
     public function stepCleanFiles()
     {
+        $this->ensureResetAuthorized();
+
         try {
             auth()->logout();
             \Illuminate\Support\Facades\Storage::disk('local')->deleteDirectory('projects');
@@ -191,6 +209,8 @@ class SettingsController extends Controller
      */
     public function stepCleanDatabase()
     {
+        $this->ensureResetAuthorized();
+
         try {
             \Illuminate\Support\Facades\DB::disconnect();
 
@@ -235,6 +255,8 @@ class SettingsController extends Controller
      */
     public function stepFinalize()
     {
+        $this->ensureResetAuthorized();
+
         try {
             \Illuminate\Support\Facades\Artisan::call('cache:clear');
             \Illuminate\Support\Facades\Artisan::call('view:clear');

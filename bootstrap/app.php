@@ -24,7 +24,6 @@ $app = Application::configure(basePath: dirname(__DIR__))
 
         $middleware->validateCsrfTokens(except: [
             'install/*',
-            'settings/factory-reset/step-*',
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

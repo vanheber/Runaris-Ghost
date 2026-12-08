@@ -16,8 +16,20 @@ class EnsureAppIsInstalled
      */
     public function handle(Request $request, Closure $next): Response
     {
-        // Always allow installer routes, static assets, and health check
-        if ($request->is('install*') || $request->is('up') || $request->is('_debugbar*')) {
+        // Instalador: só existe enquanto não há install.lock. Depois disso as rotas
+        // de passo (criar admin, banco, chave de IA, finalizar) somem — sem isto
+        // qualquer um que alcançasse a porta criava um usuário e entrava.
+        // A página /install continua redirecionando para / (InstallController@index).
+        if ($request->is('install*')) {
+            if (file_exists(storage_path('install.lock')) && !$request->is('install')) {
+                abort(404);
+            }
+
+            return $next($request);
+        }
+
+        // Always allow static assets and health check
+        if ($request->is('up') || $request->is('_debugbar*')) {
             return $next($request);
         }
 
